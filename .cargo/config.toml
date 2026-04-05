@@ -1,0 +1,7 @@
+# Use LLD linker for faster linking on Windows
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+# Convenience alias: `cargo r` runs with dynamic linking enabled
+[alias]
+r = "run --package birbs --features bevy/dynamic_linking"
