@@ -1,9 +1,7 @@
 use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
-    render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat},
-    shader::ShaderRef,
-    sprite_render::{Material2d, Material2dPlugin},
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui};
 use boids_core::{
@@ -24,7 +22,6 @@ fn main() {
                 ..default()
             }),
             EguiPlugin::default(),
-            Material2dPlugin::<NebulaMaterial>::default(),
         ))
         .insert_resource(ClearColor(Color::BLACK))
         .init_resource::<SimParams>()
@@ -126,21 +123,7 @@ struct NebulaBg;
 #[derive(Resource)]
 struct NebulaState {
     image: Handle<Image>,
-    bg_mesh: Handle<Mesh>,
     seed: f32,
-}
-
-#[derive(Asset, AsBindGroup, TypePath, Clone)]
-struct NebulaMaterial {
-    #[texture(0)]
-    #[sampler(1)]
-    texture: Handle<Image>,
-}
-
-impl Material2d for NebulaMaterial {
-    fn fragment_shader() -> ShaderRef {
-        "shaders/nebula.wgsl".into()
-    }
 }
 
 // ─── Systems ─────────────────────────────────────────────────────────────────
@@ -155,11 +138,10 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut nebula_materials: ResMut<Assets<NebulaMaterial>>,
 ) {
     commands.spawn(Camera2d);
 
-    // Nebula background — low-res procedural texture with wavy distortion shader
+    // Nebula background — low-res procedural texture stretched to fill
     let seed: f32 = rand::thread_rng().gen_range(0.0..1000.0);
     let pixels = generate_nebula_pixels(seed, 0.0);
     let image = Image::new(
@@ -174,19 +156,18 @@ fn setup(
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );
     let image_handle = images.add(image);
-    let bg_mesh = meshes.add(Rectangle::new(2048.0, 2048.0));
-    let nebula_mat = nebula_materials.add(NebulaMaterial {
-        texture: image_handle.clone(),
-    });
     commands.spawn((
-        Mesh2d(bg_mesh.clone()),
-        MeshMaterial2d(nebula_mat),
+        Sprite {
+            image: image_handle.clone(),
+            custom_size: Some(Vec2::new(2048.0, 2048.0)),
+            color: Color::srgba(1.0, 1.0, 1.0, 0.35),
+            ..default()
+        },
         Transform::from_translation(Vec3::new(0.0, 0.0, -10.0)),
         NebulaBg,
     ));
     commands.insert_resource(NebulaState {
         image: image_handle,
-        bg_mesh,
         seed,
     });
 
@@ -589,10 +570,10 @@ fn sync_predators(mut commands: Commands, pred_state: Res<PredatorState>, assets
 
 fn animate_bg(
     mut images: ResMut<Assets<Image>>,
-    mut meshes: ResMut<Assets<Mesh>>,
     nebula: Res<NebulaState>,
     time: Res<Time>,
     window: Query<&Window>,
+    mut bg: Query<&mut Sprite, With<NebulaBg>>,
     mut last_t: Local<f32>,
 ) {
     let t = time.elapsed_secs();
@@ -610,12 +591,11 @@ fn animate_bg(
         }
     }
 
-    // Scale background mesh to cover the window
+    // Scale background to cover the window
     if let Ok(window) = window.single() {
-        let w = window.width() * 1.2;
-        let h = window.height() * 1.2;
-        if let Some(mesh) = meshes.get_mut(&nebula.bg_mesh) {
-            *mesh = Rectangle::new(w, h).into();
+        let size = Vec2::new(window.width(), window.height()) * 1.2;
+        for mut sprite in &mut bg {
+            sprite.custom_size = Some(size);
         }
     }
 }
